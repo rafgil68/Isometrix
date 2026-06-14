@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Isometrix</title>
+    <link rel="manifest" href="manifest.json">
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js')
+                .then(reg => console.log('Service Worker registrado', reg))
+                .catch(err => console.error('Error en Service Worker', err));
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #121212;
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .btn-config {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: none;
+            border: none;
+            font-size: 1.6rem;
+            cursor: pointer;
+            color: #aaaaaa;
+            z-index: 10;
+        }
+
+        header { margin-top: 25px; }
+        .num-ronda { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 2px; color: #aaaaaa; margin-bottom: 5px; }
+        .nombre-ejercicio { font-size: 2rem; font-weight: 800; }
+
+        .contenido-central {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            margin: 10px 0;
+        }
+
+        .contenedor-imagen {
+            width: 100%;
+            max-width: 340px;
+            aspect-ratio: 4 / 3;
+            background-color: #1a1a1a;
+            border-radius: 15px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .imagen-ejercicio { width: 140%; height: 140%; object-fit: contain; }
+        .texto-pantalla { color: #666666; font-size: 1.2rem; font-weight: bold; }
+
+        .cronometro {
+            font-size: 5.5rem;
+            font-weight: 900;
+            font-variant-numeric: tabular-nums;
+            line-height: 1;
+            transition: color 0.3s ease;
+        }
+
+        .estado-preparacion { color: #ffcc00; }
+        .estado-trabajo { color: #2ecc71; }
+        .estado-descanso { color: #e74c3c; }
+
+        footer { margin-bottom: 10px; }
+        .btn-principal {
+            width: 100%;
+            max-width: 320px;
+            padding: 18px;
+            font-size: 1.3rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 50px;
+            background-color: #3498db;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(52, 152, 219, 0.3);
+        }
+        .btn-principal:active { transform: scale(0.98); }
+        .btn-pausa { background-color: #e67e22; } 
+
+        #pantalla-ajustes {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: #121212;
+            z-index: 100;
+            padding: 20px;
+            overflow-y: auto;
+            text-align: left;
+        }
+
+        #pantalla-ajustes h2 { font-size: 1.8rem; margin-bottom: 20px; text-align: center; border-bottom: 1px solid #333; padding-bottom: 10px;}
+        .bloque-ajuste-global { margin-bottom: 20px; background: #1a1a1a; padding: 12px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center;}
+        .bloque-ajuste-global label { font-weight: bold; color: #3498db; }
+
+        .fila-ejercicio {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #1e1e1e;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+        }
+        .fila-ejercicio span { font-size: 1rem; font-weight: 500; max-width: 70%; }
+        
+        .input-tiempo {
+            width: 70px;
+            padding: 8px;
+            background-color: #333;
+            border: 1px solid #555;
+            color: white;
+            border-radius: 5px;
+            text-align: center;
+            font-size: 1rem;
+            font-weight: bold;
+        }
+
+        .contenedor-botones-ajustes { text-align: center; margin-top: 25px; margin-bottom: 20px; }
+		
+		.contenedor-superpuesto {
+			position: relative;
+			width: 100%;
+			height: 100%;
+		}
+
+		.img-fondo {
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			filter: brightness(0.7); /* Oscurece un poco el fondo para que resalte la miniatura */
+		}
+
+		.miniatura-esquina {
+			position: absolute;
+			bottom: 15px; /* Separación desde abajo */
+			right: 15px;  /* Separación desde la derecha */
+			width: 50%;   /* Tamaño proporcional al contenedor */
+			background: white;
+			padding: 5px;
+			border-radius: 8px;
+			box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+			border: 3px solid #3498db;
+			z-index: 10;
+
+		}
+
+		.miniatura-esquina img {
+			width: 100%;
+			height: auto;
+			display: block;
+			border-radius: 4px;
+		}
+
+
+    </style>
+</head>
+<body>
+
+    <button id="btn-abrir-ajustes" class="btn-config">⚙️</button>
+
+    <div id="pantalla-entrenamiento" style="display: flex; flex-direction: column; justify-content: space-between; flex-grow: 1;">
+        <header>
+            <div id="ui-ronda" class="num-ronda">Ronda 0 / 9</div>
+            <h1 id="ui-ejercicio" class="nombre-ejercicio">Isometrix</h1>
+        </header>
+
+        <div class="contenido-central">
+            <div id="ui-contenedor-img" class="contenedor-imagen">
+               <img src="Isometrix.jpg" class="imagen-ejercicio" alt="Isometrix">
+            </div>
+            <div id="ui-cronometro" class="cronometro estado-preparacion">00:00</div>
+        </div>
+
+        <footer>
+            <button id="btn-control" class="btn-principal">EMPEZAR</button>
+        </footer>
+    </div>
+
+    <div id="pantalla-ajustes">
+        <h2>Configurar Tiempos</h2>
+        
+        <div class="bloque-ajuste-global">
+            <label>Preparación Inicial (s):</label>
+            <input type="number" id="input-prep" class="input-tiempo" min="1">
+        </div>
+        <div class="bloque-ajuste-global">
+            <label>Tiempo de Descanso (s):</label>
+            <input type="number" id="input-descanso" class="input-tiempo" min="1">
+        </div>
+		<div class="bloque-ajuste-global">
+			<label>Número de Series (vueltas):</label>
+			<input type="number" id="input-series" class="input-tiempo" min="1" value="1">
+		</div>
+        <p style="color: #aaaaaa; font-size: 0.9rem; margin-bottom: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;">Tiempo por Ejercicio (Trabajo):</p>
+        
+        <div id="lista-inputs-ejercicios"></div>
+
+        <div class="contenedor-botones-ajustes">
+            <button id="btn-guardar-ajustes" class="btn-principal" style="background-color: #2ecc71; max-width: 200px; padding: 12px;">GUARDAR</button>
+        </div>
+    </div>
+
+    <script>
+		let wakeLock = null;
+
+		async function requestWakeLock() {
+		try {
+			wakeLock = await navigator.wakeLock.request('screen');
+			console.log('Pantalla bloqueada para permanecer activa');
+		} catch (err) {
+			console.error(`${err.name}, ${err.message}`);
+		}
+		}
+        // 🛠️ Nueva lista corregida basándonos exactamente en tu imagen
+        let listaEjercicios = [
+            { nombre: "Plancha Abdominal", archivo: "plancha.jpg", tiempo: 20 },
+            { nombre: "Sentadilla Isométrica", archivo: "sentadilla.jpg", tiempo: 20 },
+            { nombre: "Plancha Lateral Izquierda", archivo: "plancha_lat.jpg", tiempo: 20 },
+            { nombre: "Plancha Lateral Derecha", archivo: "plancha_lat.jpg", tiempo: 20 },
+            { nombre: "Puente de Glúteos", archivo: "puente.jpg", tiempo: 20 },
+            { nombre: "Flexión isométrica", archivo: "flexion.jpg", tiempo: 20 },
+            { nombre: "Supermán (Lumbar)", archivo: "superman.jpg", tiempo: 20 },
+            { nombre: "Plancha de Tríceps (Esfinge)", archivo: "esfinge.jpg", tiempo: 20 },
+            { nombre: "Abdominales Hollow Hold", archivo: "hollow.jpg", tiempo: 20 }
+        ];
+		let TIEMPO_PREPARACION = 5;
+        let TIEMPO_DESCANSO = 10;
+        const TOTAL_RONDAS = listaEjercicios.length;
+
+        // Comprobación de almacenamiento local (mantiene tus tiempos si añades o quitas ítems)
+        if (localStorage.getItem('tabata_ejercicios')) {
+            const guardados = JSON.parse(localStorage.getItem('tabata_ejercicios'));
+            // Sincronizamos tiempos guardados respetando la nueva estructura de nombres y archivos de imagen
+            listaEjercicios.forEach((ej, idx) => {
+                const coincidencia = guardados.find(g => g.nombre === ej.nombre);
+                if (coincidencia) {
+                    ej.tiempo = coincidencia.tiempo;
+                }
+            });
+            TIEMPO_PREPARACION = parseInt(localStorage.getItem('tabata_prep')) || 5;
+            TIEMPO_DESCANSO = parseInt(localStorage.getItem('tabata_descanso')) || 10;
+        }
+
+        let NUMERO_SERIES = 1;
+		let serieActual = 1;
+		let rondaActual = 0;
+        let tiempoRestante = 0;
+        let estadoActual = 'OFF'; 
+        let estadoPrevioALaPausa = '';
+        let miIntervalo = null;
+        let audioCtx = null;
+
+        const uiRonda = document.getElementById('ui-ronda');
+        const uiEjercicio = document.getElementById('ui-ejercicio');
+        const uiCronometro = document.getElementById('ui-cronometro');
+        const uiContenedorImg = document.getElementById('ui-contenedor-img'); 
+        const btnControl = document.getElementById('btn-control');
+        const btnAbrirAjustes = document.getElementById('btn-abrir-ajustes');
+        const pantallaEntrenamiento = document.getElementById('pantalla-entrenamiento');
+        
+        const pantallaAjustes = document.getElementById('pantalla-ajustes');
+        const listaInputsEjercicios = document.getElementById('lista-inputs-ejercicios');
+        const inputPrep = document.getElementById('input-prep');
+        const inputDescanso = document.getElementById('input-descanso');
+        const btnGuardarAjustes = document.getElementById('btn-guardar-ajustes');
+
+        btnControl.addEventListener('click', manejarBotonPrincipal);
+        btnAbrirAjustes.addEventListener('click', abrirPanelAjustes);
+        btnGuardarAjustes.addEventListener('click', guardarPanelAjustes);
+
+        function hablar(texto) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); 
+                const mensaje = new SpeechSynthesisUtterance(texto);
+                mensaje.lang = 'es-ES';
+                mensaje.rate = 1.1;
+                mensaje.pitch = 1.0;
+                window.speechSynthesis.speak(mensaje);
+            }
+        }
+
+        function pitar(frecuencia, duracion) {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const oscilador = audioCtx.createOscillator();
+            const ganancia = audioCtx.createGain();
+            oscilador.type = 'sine';
+            oscilador.frequency.setValueAtTime(frecuencia, audioCtx.currentTime); 
+            ganancia.gain.setValueAtTime(1.0, audioCtx.currentTime);
+            ganancia.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duracion);
+            oscilador.connect(ganancia);
+            ganancia.connect(audioCtx.destination);
+            oscilador.start();
+            oscilador.stop(audioCtx.currentTime + duracion);
+        }
+
+        function manejarBotonPrincipal() {
+			if (estadoActual === 'OFF') {
+				rondaActual = 1;
+				iniciarEstado('PREP');
+				requestWakeLock(); // <--- Llamada añadida para activar la pantalla
+			} else if (estadoActual === 'PAUSA') {
+				estadoActual = estadoPrevioALaPausa;
+				actualizarBotonInterfaz();
+				miIntervalo = setInterval(bajarTiempo, 1000);
+			} else {
+				pausarEntrenamiento();
+			}
+		}
+
+        function iniciarEstado(nuevoEstado) {
+            estadoActual = nuevoEstado;
+            actualizarBotonInterfaz();
+            
+            if (estadoActual === 'PREP') {
+                tiempoRestante = TIEMPO_PREPARACION;
+                uiEjercicio.innerText = "¡Prepárate!";
+                uiRonda.innerText = `Serie ${serieActual} / ${NUMERO_SERIES} - Ejercicio ${rondaActual} / ${TOTAL_RONDAS}`;
+                uiContenedorImg.innerHTML = `<img src="reloj.jpg" class="imagen-ejercicio" alt="Preparación">`;
+                cambiarColorCronometro('estado-preparacion');
+                hablar("Prepárate");
+            } 
+            else if (estadoActual === 'TRABAJO') {
+                const ejercicioActual = listaEjercicios[rondaActual - 1];
+                tiempoRestante = ejercicioActual.tiempo; 
+				uiRonda.innerText = `Serie ${serieActual} / ${NUMERO_SERIES} - Ejercicio ${rondaActual} / ${TOTAL_RONDAS}`;
+                uiEjercicio.innerText = ejercicioActual.nombre;
+                uiContenedorImg.innerHTML = `<img src="${ejercicioActual.archivo}" class="imagen-ejercicio" alt="${ejercicioActual.nombre}">`;
+                cambiarColorCronometro('estado-trabajo');
+            } 
+            else if (estadoActual === 'DESCANSO') {
+				tiempoRestante = TIEMPO_DESCANSO;
+				uiEjercicio.innerText = "Descansa";
+				uiRonda.innerText = `Serie ${serieActual} / ${NUMERO_SERIES} - Ejercicio ${rondaActual} / ${TOTAL_RONDAS}`;
+				// Mantenemos tu lógica de índice
+				let indiceSiguiente = (rondaActual <= TOTAL_RONDAS) ? rondaActual : 0;
+				let siguienteEjercicio = listaEjercicios[indiceSiguiente-1]; 
+				
+				uiContenedorImg.innerHTML = `
+					<div style="position:relative; width:100%; height:100%;">
+						<img src="descansa.jpg" style="width:100%; height:100%; object-fit:cover; filter:brightness(0.7);">
+						
+						<div class="miniatura-esquina">
+							<img src="${siguienteEjercicio.archivo}" alt="Siguiente: ${siguienteEjercicio.nombre}">
+						</div>
+					</div>
+				`;
+				
+				cambiarColorCronometro('estado-descanso');
+				hablar("Descansa. Siguiente: " + siguienteEjercicio.nombre);
+			}
+
+            mostrarTiempo();
+            clearInterval(miIntervalo);
+            miIntervalo = setInterval(bajarTiempo, 1000);
+        }
+
+        function bajarTiempo() {
+			tiempoRestante--;
+			mostrarTiempo();
+
+			// 📢 AVISO PREVIO: Cuando falten 2 segundos para terminar (ya sea PREP o DESCANSO)
+			
+			
+			if ((estadoActual === 'PREP' || estadoActual === 'DESCANSO') && tiempoRestante === 2) {
+			let siguienteEjercicio;
+			if (estadoActual === 'PREP') {
+				siguienteEjercicio = listaEjercicios[0];
+			} else {
+				siguienteEjercicio = listaEjercicios[rondaActual - 1];
+			}
+
+			if (siguienteEjercicio) {
+				hablar(siguienteEjercicio.nombre);
+			}
+		}
+			
+
+			if (tiempoRestante > 0 && tiempoRestante <= 5) {
+				if (estadoActual === 'TRABAJO') pitar(600, 0.15);
+				else pitar(440, 0.15);
+			}
+
+			if (tiempoRestante <= 0) {
+				clearInterval(miIntervalo);
+				if (estadoActual === 'TRABAJO') pitar(800, 0.5);
+				else pitar(550, 0.5);
+				cambiarDeFase();
+			}
+		}
+
+		function cambiarDeFase() {
+			if (estadoActual === 'PREP') {
+				iniciarEstado('TRABAJO');
+			} 
+			else if (estadoActual === 'TRABAJO') {
+				// ¿Terminamos todos los ejercicios de la serie?
+				if (rondaActual >= TOTAL_RONDAS) {
+					if (serieActual < NUMERO_SERIES) {
+						serieActual++;
+						rondaActual = 1;
+						hablar("Serie " + serieActual + " iniciada");
+						iniciarEstado('DESCANSO'); 
+					} else {
+						finalizarEntrenamiento();
+					}
+				} else {
+					// Siguiente ejercicio normal
+					rondaActual++; 
+					iniciarEstado('DESCANSO');
+				}
+			} 
+			else if (estadoActual === 'DESCANSO') {
+				// Siempre hay un ejercicio pendiente en rondaActual, ir a TRABAJO
+				if (rondaActual <= TOTAL_RONDAS) {
+					iniciarEstado('TRABAJO');
+				} else {
+					finalizarEntrenamiento();
+				}
+			}
+		}
+
+        function finalizarEntrenamiento() {
+            estadoActual = 'OFF';
+            clearInterval(miIntervalo);
+            uiEjercicio.innerText = "¡Entrenamiento Terminado!";
+            uiRonda.innerText = "¡Buen trabajo!";
+            uiCronometro.innerText = "FIN";
+            
+            // Aquí cambiamos el contenido del contenedor para mostrar el trofeo
+            uiContenedorImg.innerHTML = `<img src="trofeo.png" class="imagen-ejercicio" alt="¡Conseguido!">`;
+            
+            cambiarColorCronometro('estado-preparacion');
+            btnControl.innerText = "VOLVER A EMPEZAR";
+            btnControl.className = "btn-principal";
+            
+            hablar("Entrenamiento completado. ¡Buen trabajo!");
+            pitar(523, 0.1);
+            setTimeout(() => pitar(659, 0.1), 150);
+            setTimeout(() => pitar(784, 0.4), 300);
+        }
+
+        function mostrarTiempo() {
+			let minutos = Math.floor(tiempoRestante / 60);
+			let segundos = tiempoRestante % 60;
+			
+			// Formatear para que siempre tenga dos dígitos (ej: 09 en lugar de 9)
+			let minutosFormateados = minutos < 10 ? '0' + minutos : minutos;
+			let segundosFormateados = segundos < 10 ? '0' + segundos : segundos;
+			
+			uiCronometro.innerText = `${minutosFormateados}:${segundosFormateados}`;
+		}
+        function cambiarColorCronometro(nuevaClase) {
+            uiCronometro.className = `cronometro ${nuevaClase}`;
+        }
+
+        function actualizarBotonInterfaz() {
+            if (estadoActual === 'OFF') {
+                btnControl.innerText = "EMPEZAR";
+                btnControl.className = "btn-principal";
+            } else if (estadoActual === 'PAUSA') {
+                btnControl.innerText = "REANUDAR";
+                btnControl.className = "btn-principal";
+            } else {
+                btnControl.innerText = "PAUSAR";
+                btnControl.className = "btn-principal btn-pausa";
+            }
+        }
+
+        
+        function pausarEntrenamiento() {
+            estadoPrevioALaPausa = estadoActual;
+            estadoActual = 'PAUSA';
+            clearInterval(miIntervalo);
+            btnControl.innerText = "REANUDAR";
+            btnControl.className = "btn-principal";
+        }
+
+        function abrirPanelAjustes() {
+            if (estadoActual !== 'OFF' && estadoActual !== 'PAUSA') {
+                pausarEntrenamiento();
+            }
+            inputPrep.value = TIEMPO_PREPARACION;
+            inputDescanso.value = TIEMPO_DESCANSO;
+
+            listaInputsEjercicios.innerHTML = "";
+            listaEjercicios.forEach((ejercicio, index) => {
+                const fila = document.createElement('div');
+                fila.className = 'fila-ejercicio';
+                fila.innerHTML = `
+                    <span>${ejercicio.nombre}</span>
+                    <input type="number" class="input-tiempo input-ej-dinamico" data-index="${index}" value="${ejercicio.tiempo}" min="1">
+                `;
+                listaInputsEjercicios.appendChild(fila);
+            });
+
+            pantallaEntrenamiento.style.display = 'none';
+            btnAbrirAjustes.style.display = 'none';
+            pantallaAjustes.style.display = 'block';
+        }
+
+        function guardarPanelAjustes() {
+			NUMERO_SERIES = parseInt(document.getElementById('input-series').value) || 1;
+			TIEMPO_PREPARACION = parseInt(inputPrep.value) || 5;
+            TIEMPO_DESCANSO = parseInt(inputDescanso.value) || 10;
+
+            const inputsDinamicos = document.querySelectorAll('.input-ej-dinamico');
+            inputsDinamicos.forEach(input => {
+                const index = input.getAttribute('data-index');
+                listaEjercicios[index].tiempo = parseInt(input.value) || 20;
+            });
+
+            localStorage.setItem('tabata_ejercicios', JSON.stringify(listaEjercicios));
+            localStorage.setItem('tabata_prep', TIEMPO_PREPARACION);
+            localStorage.setItem('tabata_descanso', TIEMPO_DESCANSO);
+
+            estadoActual = 'OFF';
+            clearInterval(miIntervalo);
+            uiEjercicio.innerText = "¡Ajustes Guardados!";
+            uiRonda.innerText = `Ronda 0 / ${TOTAL_RONDAS}`;
+            uiCronometro.innerText = "00:00";
+            uiContenedorImg.innerHTML = `<span class="texto-pantalla">App Actualizada</span>`;
+            cambiarColorCronometro('estado-preparacion');
+            actualizarBotonInterfaz();
+
+            pantallaAjustes.style.display = 'none';
+            pantallaEntrenamiento.style.display = 'flex';
+            btnAbrirAjustes.style.display = 'block';
+            
+            hablar("Configuración guardada");
+        }
+    </script>
+</body>
+</html>
